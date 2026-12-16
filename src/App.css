@@ -111,3 +111,12 @@ button:hover {
 .login-icon :hover {
   background-color: #0056b3;
 }
+
+
+/* Aviso de erro do quadro: ocupa a linha toda, acima dos cards */
+.error-message {
+  flex-basis: 100%;
+  grid-column: 1 / -1;
+  text-align: center;
+  color: #ff9a8f;
+}

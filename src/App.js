@@ -1,6 +1,6 @@
 
 
-import React, { useState } from "react";
+import React from "react";
 import {
   BrowserRouter as Router,
   Routes,
@@ -13,18 +13,23 @@ import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
 import BoardPage from "./pages/BoardPage";
 
-function App() {
- 
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
+// Só deixa abrir a página se houver token de login; senão, manda para /login
+function RotaProtegida({ children }) {
+  if (!localStorage.getItem("token")) {
+    return <Navigate to="/login" replace />;
+  }
+  return children;
+}
 
+function App() {
   const handleLoginSuccess = () => {
-    setIsAuthenticated(true);
+    // O token é salvo pela LoginPage; a RotaProtegida lê direto do localStorage
   };
 
  
   const handleLogout = () => {
     localStorage.removeItem("token");
-    setIsAuthenticated(false); 
+    window.location.href = "/login";
   };
 
   return (
@@ -40,20 +45,13 @@ function App() {
         <Route
           path="/board"
           element={
-            isAuthenticated ? (
+            <RotaProtegida>
               <BoardPage onLogout={handleLogout} />
-            ) : (
-              <Navigate to="/login" replace />
-            )
+            </RotaProtegida>
           }
         />
 
-        <Route
-          path="*"
-          element={
-            <Navigate to={isAuthenticated ? "/board" : "/login"} replace />
-          }
-        />
+        <Route path="*" element={<Navigate to="/board" replace />} />
       </Routes>
     </Router>
   );
