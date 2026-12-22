@@ -21,11 +21,13 @@ function Navbar({ onAddCardClick, onLogout }) {
 
       {/* Seção da Direita: Botão de Sair */}
       <div className="navbar-right">
-        <LogOut 
-          className="logout-icon" 
-          onClick={onLogout} 
-          size={24} 
-        />
+        {onLogout && (
+          <LogOut 
+            className="logout-icon" 
+            onClick={onLogout} 
+            size={24} 
+          />
+        )}
       </div>
     </nav>
   );

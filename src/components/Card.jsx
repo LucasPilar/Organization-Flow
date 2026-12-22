@@ -1,6 +1,6 @@
 
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { GripVertical, Trash2 } from "lucide-react";
@@ -19,10 +19,18 @@ function Card({ id, title, tasks, onDelete, onUpdateTitle, onAddTask, onDeleteTa
   const cardClasses = classNames("card-component", { dragging: isDragging });
 
 
+  // Acompanha o título salvo (inclusive quando o salvamento falha e é desfeito)
+  useEffect(() => {
+    setCardTitle(title);
+  }, [title]);
+
   const handleTitleBlur = () => {
     setIsEditingTitle(false);
-    if (cardTitle !== title) {
-      onUpdateTitle(id, cardTitle);
+    const novoTitulo = cardTitle.trim();
+    if (novoTitulo && novoTitulo !== title) {
+      onUpdateTitle(id, novoTitulo);
+    } else {
+      setCardTitle(title);
     }
   };
 

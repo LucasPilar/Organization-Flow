@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import api from "../services/api";
 import "./AuthForm.css";
@@ -8,6 +8,12 @@ function LoginPage({ onLoginSuccess }) {
   const [formData, setFormData] = useState({ email: "", password: "" });
   const [error, setError] = useState("");
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (localStorage.getItem("token")) {
+      navigate("/board", { replace: true });
+    }
+  }, [navigate]);
 
   const { email, password } = formData;
 

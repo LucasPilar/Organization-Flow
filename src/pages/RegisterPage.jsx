@@ -22,7 +22,7 @@ function RegisterPage() {
 
     try {
       const res = await api.post("/auth/register", { email, password });
-      setSuccess(res.data.message + "Redirecionando para o login...");
+      setSuccess(res.data.message + " Redirecionando para o login...");
       setTimeout(() => {
         navigate("/login");
       }, 2000);

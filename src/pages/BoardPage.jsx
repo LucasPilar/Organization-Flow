@@ -34,12 +34,17 @@ function BoardPage({ onLogout }) {
         setError(null);
 
         const res = await api.get("/cards");
-        setCardList(res.data);
+        setCardList(
+          res.data.map((card) => ({
+            ...card,
+            tasks: card.tasks || card.taska || [],
+          }))
+        );
       } catch (err) {
         console.error("Erro ao buscar cards:", err);
 
         setError(
-          "Não foi possível carregar os cards. Verifique sua conexão ou tente fazer login novamente."
+          "Não foi possível carregar os cards. Verifique sua conexão ou tente novamente."
         );
       } finally {
         setLoading(false);
@@ -48,13 +53,126 @@ function BoardPage({ onLogout }) {
 
     fetchCards();
   }, []);
+
   const addCard = async () => {
     try {
       const res = await api.post("/cards", { title: "Nova Lista" });
-      setCardList((prev) => [...prev, res.data]);
+      setCardList((prev) => [
+        ...prev,
+        { ...res.data, tasks: res.data.tasks || res.data.taska || [] },
+      ]);
     } catch (err) {
       console.error("Erro ao adicionar card:", err);
       setError("Não foi possível adicionar o card.");
+    }
+  };
+
+  const deleteCard = async (cardId) => {
+    try {
+      await api.delete(`/cards/${cardId}`);
+      setCardList((prev) => prev.filter((card) => card._id !== cardId));
+    } catch (err) {
+      console.error("Erro ao deletar card:", err);
+      setError("Não foi possível deletar o card.");
+    }
+  };
+
+  const updateCardTitle = async (cardId, newTitle) => {
+    const tituloAnterior = cardList.find((card) => card._id === cardId)?.title;
+    const aplicarTitulo = (title) =>
+      setCardList((prev) =>
+        prev.map((card) => (card._id === cardId ? { ...card, title } : card))
+      );
+
+    aplicarTitulo(newTitle);
+    try {
+      await api.put(`/cards/${cardId}`, { title: newTitle });
+      setError(null);
+    } catch (err) {
+      console.error("Erro ao salvar título:", err);
+      aplicarTitulo(tituloAnterior);
+      setError("Não foi possível salvar o título do card.");
+    }
+  };
+
+  const addTask = async (cardId, text) => {
+    try {
+      const res = await api.post(`/cards/${cardId}/tasks`, { text });
+      setCardList((prev) =>
+        prev.map((card) =>
+          card._id === cardId
+            ? { ...card, tasks: [...(card.tasks || []), res.data] }
+            : card
+        )
+      );
+    } catch (err) {
+      console.error("Erro ao adicionar tarefa:", err);
+      setError("Não foi possível adicionar a tarefa.");
+    }
+  };
+
+  const deleteTask = async (cardId, taskId) => {
+    try {
+      await api.delete(`/cards/${cardId}/tasks/${taskId}`);
+      setCardList((prev) =>
+        prev.map((card) =>
+          card._id === cardId
+            ? {
+                ...card,
+                tasks: (card.tasks || []).filter((task) => task._id !== taskId),
+              }
+            : card
+        )
+      );
+    } catch (err) {
+      console.error("Erro ao deletar tarefa:", err);
+      setError("Não foi possível deletar a tarefa.");
+    }
+  };
+
+  const toggleTask = async (cardId, taskId, isChecked) => {
+    try {
+      const res = await api.put(`/cards/${cardId}/tasks/${taskId}`, {
+        isChecked: !isChecked,
+      });
+      setCardList((prev) =>
+        prev.map((card) =>
+          card._id === cardId
+            ? {
+                ...card,
+                tasks: (card.tasks || []).map((task) =>
+                  task._id === taskId ? { ...task, isChecked: res.data.isChecked } : task
+                ),
+              }
+            : card
+        )
+      );
+    } catch (err) {
+      console.error("Erro ao alternar tarefa:", err);
+      setError("Não foi possível atualizar a tarefa.");
+    }
+  };
+
+  const updateTaskText = async (cardId, taskId, text) => {
+    try {
+      const res = await api.put(`/cards/${cardId}/tasks/${taskId}`, {
+        text,
+      });
+      setCardList((prev) =>
+        prev.map((card) =>
+          card._id === cardId
+            ? {
+                ...card,
+                tasks: (card.tasks || []).map((task) =>
+                  task._id === taskId ? { ...task, text: res.data.text } : task
+                ),
+              }
+            : card
+        )
+      );
+    } catch (err) {
+      console.error("Erro ao atualizar texto da tarefa:", err);
+      setError("Não foi possível atualizar a tarefa.");
     }
   };
 
@@ -63,15 +181,29 @@ function BoardPage({ onLogout }) {
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   );
 
-  function handleDragEnd(event) {
+  async function handleDragEnd(event) {
     const { active, over } = event;
-    if (over && active.id !== over.id) {
-      setCardList((items) => {
-        const oldIndex = items.findIndex((item) => item.id === active.id);
-        const newIndex = items.findIndex((item) => item.id === over.id);
+    if (!over || active.id === over.id) return;
 
-        return arrayMove(items, oldIndex, newIndex);
-      });
+    const idsAnteriores = cardList.map((card) => card._id);
+    const novosIds = arrayMove(
+      idsAnteriores,
+      idsAnteriores.indexOf(active.id),
+      idsAnteriores.indexOf(over.id)
+    );
+    const aplicarOrdem = (ids) =>
+      setCardList((prev) =>
+        [...prev].sort((a, b) => ids.indexOf(a._id) - ids.indexOf(b._id))
+      );
+
+    aplicarOrdem(novosIds);
+    try {
+      await api.put("/cards/order", { ids: novosIds });
+      setError(null);
+    } catch (err) {
+      console.error("Erro ao salvar ordem:", err);
+      aplicarOrdem(idsAnteriores);
+      setError("Não foi possível salvar a ordem dos cards.");
     }
   }
 
@@ -83,13 +215,14 @@ function BoardPage({ onLogout }) {
 
         {error && <p className="error-message">{error}</p>}
 
-        {!loading && !error && (
+        {/* Um erro ao salvar não esconde os cards já carregados */}
+        {!loading && (!error || cardList.length > 0) && (
           <DndContext
             sensors={sensors}
             collisionDetection={closestCenter}
             onDragEnd={handleDragEnd}
           >
-            <SortableContext items={cardList} strategy={rectSortingStrategy}>
+            <SortableContext items={cardList.map((card) => card._id)} strategy={rectSortingStrategy}>
               <AnimatePresence>
                 {cardList.length > 0 ? (
                   cardList.map((card) => (
@@ -103,7 +236,13 @@ function BoardPage({ onLogout }) {
                       <Card
                         id={card._id} // Use _id
                         title={card.title}
-                        tasks={card.tasks}
+                        tasks={card.tasks || card.taska || []}
+                        onDelete={() => deleteCard(card._id)}
+                        onUpdateTitle={updateCardTitle}
+                        onAddTask={addTask}
+                        onDeleteTask={deleteTask}
+                        onToggleTask={toggleTask}
+                        onUpdateTaskText={updateTaskText}
                       />
                     </motion.div>
                   ))

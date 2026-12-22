@@ -1,42 +1,112 @@
 const express = require("express");
+const mongoose = require("mongoose");
 const router = express.Router();
 const auth = require("../middleware/auth");
 const Card = require("../models/Card");
 
-router.get("/", auth, async (req, res) => {
+// Todas as rotas de cards exigem login
+router.use(auth);
+
+// Busca um card do usuário logado. Responde 404 se não existir ou for de outro usuário.
+async function buscarCardDoUsuario(req, res) {
+  const { cardId } = req.params;
+  if (!mongoose.isValidObjectId(cardId)) {
+    res.status(404).json({ msg: "Card não encontrado." });
+    return null;
+  }
+  const card = await Card.findOne({ _id: cardId, user: req.user.id });
+  if (!card) {
+    res.status(404).json({ msg: "Card não encontrado." });
+    return null;
+  }
+  return card;
+}
+
+router.get("/", async (req, res) => {
   try {
-    const cards = (await Card.find({ user: req.user.id })).sort({
-      createdAt: -1,
+    const cards = await Card.find({ user: req.user.id }).sort({
+      order: 1,
+      createdAt: 1,
     });
+    res.json(cards);
   } catch (err) {
     console.error(err.message);
     res.status(500).send("Erro no Servidor");
   }
 });
 
-router.post("/", auth, async (req, res) => {
+router.post("/", async (req, res) => {
   const { title, tasks } = req.body;
   try {
+    // O card novo entra no fim do quadro
+    const ultimo = await Card.findOne({ user: req.user.id }).sort({ order: -1 });
     const newCard = new Card({
+      user: req.user.id,
       title,
       tasks: tasks || [],
-      user: req.user.id,
+      order: ultimo ? (ultimo.order ?? 0) + 1 : 0,
     });
     const card = await newCard.save();
     res.json(card);
   } catch (err) {
-    console.err(err.message);
+    console.error(err.message);
     res.status(500).send("Erro no Servidor");
   }
 });
 
-router.delete("/:id", auth, async (req, res) => {
+// Salva a ordem dos cards. Precisa vir antes de "/:cardId".
+router.put("/order", async (req, res) => {
+  const { ids } = req.body;
+  if (
+    !Array.isArray(ids) ||
+    ids.length === 0 ||
+    !ids.every((id) => typeof id === "string" && mongoose.isValidObjectId(id))
+  ) {
+    return res.status(400).json({ msg: "Lista de cards inválida." });
+  }
+
   try {
-    let card = await Card.findById(req.params.id);
-    if (!card) {
-      return res.status(404).json({ msg: "Não autorizado" });
-    }
-    await Card.findByIdAndDelete(re.params.id);
+    // O filtro por usuário impede reordenar cards de outra pessoa
+    await Card.bulkWrite(
+      ids.map((id, posicao) => ({
+        updateOne: {
+          filter: { _id: id, user: req.user.id },
+          update: { $set: { order: posicao } },
+        },
+      }))
+    );
+    res.json({ msg: "Ordem salva." });
+  } catch (err) {
+    console.error(err.message);
+    res.status(500).send("Erro no Servidor");
+  }
+});
+
+router.put("/:cardId", async (req, res) => {
+  const { title } = req.body;
+  if (typeof title !== "string" || title.trim() === "") {
+    return res.status(400).json({ msg: "O título do card é obrigatório" });
+  }
+
+  try {
+    const card = await buscarCardDoUsuario(req, res);
+    if (!card) return;
+
+    card.title = title.trim();
+    await card.save();
+    res.json(card);
+  } catch (err) {
+    console.error(err.message);
+    res.status(500).send("Erro no Servidor");
+  }
+});
+
+router.delete("/:cardId", async (req, res) => {
+  try {
+    const card = await buscarCardDoUsuario(req, res);
+    if (!card) return;
+
+    await card.deleteOne();
     res.json({ msg: "Card removido" });
   } catch (err) {
     console.error(err.message);
@@ -46,25 +116,16 @@ router.delete("/:id", auth, async (req, res) => {
 
 // -- Rotas para tarefas --
 
-router.post("/:cardId/tasks", auth, async (req, res) => {
+router.post("/:cardId/tasks", async (req, res) => {
   if (!req.body.text || req.body.text.trim() === "") {
     return res.status(400).json({ msg: "O texto da tarefa é obrigatório" });
   }
 
   try {
-    const card = await Card.findById(req.params.cardId);
-    if (!card) {
-      return res.status(404).json({
-        msg: "Card não encontrado.",
-      });
-    }
+    const card = await buscarCardDoUsuario(req, res);
+    if (!card) return;
 
-    const newTask = {
-      text: req.body.text,
-      isChecked: false,
-    };
-
-    card.tasks.push(newTask);
+    card.tasks.push({ text: req.body.text, isChecked: false });
     await card.save();
 
     res.status(201).json(card.tasks[card.tasks.length - 1]);
@@ -74,21 +135,17 @@ router.post("/:cardId/tasks", auth, async (req, res) => {
   }
 });
 
-router.delete("/:cardId/tasks/:taskId", auth, async (req, res) => {
+router.delete("/:cardId/tasks/:taskId", async (req, res) => {
   try {
-    const card = await Card.findById(req.params.cardId);
-    if (!card) {
-      return res.status(404).json({ msg: "Não autorizado." });
-    }
-    const removeIndex = card.tasks
-      .map((task) => task.id)
-      .indexOf(req.params.taskId);
+    const card = await buscarCardDoUsuario(req, res);
+    if (!card) return;
 
-    if (removeIndex === -1) {
+    const task = card.tasks.id(req.params.taskId);
+    if (!task) {
       return res.status(404).json({ msg: "Tarefa não encontrada." });
     }
 
-    card.tasks.splice(removeIndex, 1); 
+    task.deleteOne();
     await card.save();
 
     res.json({ msg: "Tarefa removida com sucesso." });
@@ -98,28 +155,21 @@ router.delete("/:cardId/tasks/:taskId", auth, async (req, res) => {
   }
 });
 
-router.put("/:cardId/tasks/:taskId", auth, async (req, res) => {
+router.put("/:cardId/tasks/:taskId", async (req, res) => {
   const { text, isChecked } = req.body;
 
   try {
-    const card = await Card.findById(req.params.cardId);
-    if (!card) return res.status(404).json({ msg: "Card não encontrado." });
+    const card = await buscarCardDoUsuario(req, res);
+    if (!card) return;
 
-    if (card.user.toString() !== req.user.id) {
-      return res.status(401).json({ msg: "Não autorizado." });
-    }
-
-   
     const task = card.tasks.id(req.params.taskId);
     if (!task) return res.status(404).json({ msg: "Tarefa não encontrada." });
 
-    
     if (text !== undefined) task.text = text;
     if (isChecked !== undefined) task.isChecked = isChecked;
 
     await card.save();
-    res.json(task); 
-
+    res.json(task);
   } catch (err) {
     console.error(err.message);
     res.status(500).send("Erro no Servidor");

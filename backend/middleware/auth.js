@@ -4,7 +4,7 @@ module.exports = function (req, res, next) {
   const token = req.header("x-auth-token");
 
   if (!token) {
-    return RestoreFocus.status(401).json({
+    return res.status(401).json({
       message: "Sem token, autorização negada.",
     });
   }
