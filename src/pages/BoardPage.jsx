@@ -2,13 +2,14 @@ import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import api from "../services/api";
 
-import Card from "../components/Card";
+import Card, { CardView } from "../components/Card";
 import Navbar from "../components/Navbar";
 
 import "../App.css";
 
 import {
   DndContext,
+  DragOverlay,
   closestCenter,
   KeyboardSensor,
   PointerSensor,
@@ -26,6 +27,7 @@ function BoardPage({ onLogout }) {
   const [cardList, setCardList] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [activeId, setActiveId] = useState(null);
 
   useEffect(() => {
     const fetchCards = async () => {
@@ -182,6 +184,7 @@ function BoardPage({ onLogout }) {
   );
 
   async function handleDragEnd(event) {
+    setActiveId(null);
     const { active, over } = event;
     if (!over || active.id === over.id) return;
 
@@ -207,6 +210,8 @@ function BoardPage({ onLogout }) {
     }
   }
 
+  const activeCard = cardList.find((card) => card._id === activeId);
+
   return (
     <div className="App">
       <Navbar onAddCardClick={addCard} onLogout={onLogout} />
@@ -220,15 +225,19 @@ function BoardPage({ onLogout }) {
           <DndContext
             sensors={sensors}
             collisionDetection={closestCenter}
+            onDragStart={({ active }) => setActiveId(active.id)}
+            onDragCancel={() => setActiveId(null)}
             onDragEnd={handleDragEnd}
           >
             <SortableContext items={cardList.map((card) => card._id)} strategy={rectSortingStrategy}>
-              <AnimatePresence>
+              <AnimatePresence mode="popLayout">
                 {cardList.length > 0 ? (
                   cardList.map((card) => (
                     <motion.div
                       key={card._id}
-                      layout
+                      layout="position"
+                      // Só anima ao adicionar/remover; ao arrastar, quem anima é o dnd-kit
+                      layoutDependency={cardList.length}
                       initial={{ opacity: 0, scale: 0.8 }}
                       animate={{ opacity: 1, scale: 1 }}
                       exit={{ opacity: 0, scale: 0.5 }}
@@ -256,6 +265,16 @@ function BoardPage({ onLogout }) {
                 )}
               </AnimatePresence>
             </SortableContext>
+            <DragOverlay>
+              {activeCard && (
+                <CardView
+                  id={activeCard._id}
+                  title={activeCard.title}
+                  tasks={activeCard.tasks}
+                  isOverlay
+                />
+              )}
+            </DragOverlay>
           </DndContext>
         )}
       </main>
