@@ -23,6 +23,7 @@ body {
 }
 
 .card-container {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -119,4 +120,9 @@ button:hover {
   grid-column: 1 / -1;
   text-align: center;
   color: #ff9a8f;
+}
+
+/* Mensagem exibida quando o quadro não tem cards */
+.empty-board {
+  color: white;
 }

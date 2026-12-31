@@ -9,14 +9,13 @@ import { motion, AnimatePresence } from "framer-motion";
 import TaskItem from "./TaskItem";  
 import "./List.css";
 
-function Card({ id, title, tasks, onDelete, onUpdateTitle, onAddTask, onDeleteTask, onToggleTask, onUpdateTaskText }) {
+// Visual do card. Usado no quadro (via Card) e na cópia que segue o mouse (isOverlay).
+export function CardView({ id, title, tasks, onDelete, onUpdateTitle, onAddTask, onDeleteTask, onToggleTask, onUpdateTaskText, cardRef, style, handleProps, isDragging, isOverlay }) {
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [cardTitle, setCardTitle] = useState(title);
   const [newTaskText, setNewTaskText] = useState("");
 
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
-  const style = { transform: CSS.Transform.toString(transform), transition };
-  const cardClasses = classNames("card-component", { dragging: isDragging });
+  const cardClasses = classNames("card-component", { dragging: isDragging, overlay: isOverlay });
 
 
   // Acompanha o título salvo (inclusive quando o salvamento falha e é desfeito)
@@ -52,9 +51,9 @@ function Card({ id, title, tasks, onDelete, onUpdateTitle, onAddTask, onDeleteTa
   };
 
   return (
-    <div ref={setNodeRef} style={style} className={cardClasses}>
+    <div ref={cardRef} style={style} className={cardClasses}>
       <div className="card-header">
-        <div {...attributes} {...listeners} className="drag-handle">
+        <div {...handleProps} className="drag-handle">
           <GripVertical size={20} />
         </div>
         {isEditingTitle ? (
@@ -78,7 +77,7 @@ function Card({ id, title, tasks, onDelete, onUpdateTitle, onAddTask, onDeleteTa
       </div>
 
       <div className="card-body">
-        <AnimatePresence>
+        <AnimatePresence initial={!isOverlay}>
           {tasks.map((task) => (
             <motion.div key={task._id} layout initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
               <TaskItem
@@ -103,6 +102,22 @@ function Card({ id, title, tasks, onDelete, onUpdateTitle, onAddTask, onDeleteTa
         <button type="submit">+</button>
       </form>
     </div>
+  );
+}
+
+function Card(props) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: props.id });
+  // Translate (sem escala) evita esticar o card ao passar por outro de altura diferente
+  const style = { transform: CSS.Translate.toString(transform), transition };
+
+  return (
+    <CardView
+      {...props}
+      cardRef={setNodeRef}
+      style={style}
+      handleProps={{ ...attributes, ...listeners }}
+      isDragging={isDragging}
+    />
   );
 }
 

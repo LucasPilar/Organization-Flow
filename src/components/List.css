@@ -69,16 +69,23 @@ ul li span {
   background: rgb(50, 53, 60);
   padding: 40px 30px 70px;
   border-radius: 10px;
-  transition: box-shadow 0.2s ease-in-out, transform 0.2s ease-in-out;
+  /* Sem transition em transform: ela atrasaria o card em relação ao mouse */
+  transition: box-shadow 0.2s ease-in-out;
  
 }
 
+/* Espaço reservado no quadro enquanto a cópia do card segue o mouse */
 .card-component.dragging {
-  opacity: 0.9;
-  box-shadow: 0px 15px 25px rgba(0, 0, 0, 0.3);
-  transform: scale(1.05);
+  opacity: 0;
+}
+
+.card-component.overlay,
+.card-component.overlay .card-header {
   cursor: grabbing;
-  z-index: 10;
+}
+
+.card-component.overlay {
+  box-shadow: 0px 15px 25px rgba(0, 0, 0, 0.3);
 }
 
 .card-component h2 {
